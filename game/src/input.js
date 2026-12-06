@@ -6,6 +6,7 @@ export const ACTION_SCAN = 'scan';
 export const ACTION_PAUSE = 'pause';
 export const ACTION_RESTART = 'restart';
 export const ACTION_MUTE = 'mute';
+export const ACTION_CODEX = 'codex';
 
 const KEY_ACTIONS = {
   Enter: ACTION_CONFIRM,
@@ -15,6 +16,7 @@ const KEY_ACTIONS = {
   Escape: ACTION_PAUSE,
   KeyR: ACTION_RESTART,
   KeyM: ACTION_MUTE,
+  KeyL: ACTION_CODEX,
 };
 
 export function createInput(canvas) {

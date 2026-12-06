@@ -3,7 +3,7 @@
 // real game state (not a mock-up), staged by moving the ship and pre-filling
 // the log, so the screenshots are honest renders of the game itself.
 
-import { SCREEN_PLAY, SCREEN_TITLE, planetById } from './world.js';
+import { SCREEN_CODEX, SCREEN_PLAY, SCREEN_TITLE, planetById } from './world.js';
 
 export function stageShot(name, state) {
   const ember = planetById(state, 'ember');
@@ -14,9 +14,11 @@ export function stageShot(name, state) {
 
   if (name === 'start') {
     state.screen = SCREEN_TITLE;
-    state.ship.x = 1150;
-    state.ship.y = 880;
-    state.ship.angle = -0.6;
+    // Ship parked just below Ember, nose toward it: the title camera
+    // (320, 100) puts Ember left of the panel and the ship under it.
+    state.ship.x = 700;
+    state.ship.y = 520;
+    state.ship.angle = -2.56;
     state.ship.thrusting = true;
     state.time = 4;
     return;
@@ -75,8 +77,10 @@ export function stageShot(name, state) {
   }
 
   if (name === 'log') {
-    state.screen = SCREEN_PLAY;
-    // Late run: three worlds charted, log full, ship near frosty Halloway.
+    state.screen = SCREEN_CODEX;
+    // The codex screen itself: three worlds charted, Verdant open in the
+    // detail panel, Frostfall still a question mark. The flight scene stays
+    // dimmed behind it, so it reads as an interface you open, not a hint.
     state.ship.x = hollow.x - 190;
     state.ship.y = hollow.y - 110;
     state.ship.vx = 60;
@@ -87,7 +91,7 @@ export function stageShot(name, state) {
     state.hull = 76;
     state.ore = 90;
     state.data = 120;
-    state.selectedId = 'halloway';
+    state.selectedId = 'verdant';
     state.time = 288;
     ember.charted = true;
     tide.charted = true;

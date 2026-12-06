@@ -9,12 +9,12 @@
 import { BEST_KEY } from './config.js';
 import { createRandom } from './random.js';
 import {
-  SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE, SCREEN_WIN,
+  SCREEN_CODEX, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE, SCREEN_WIN,
   createWorld, nearestScannable, resetWorld, stepWorld,
   EVENT_FUEL, EVENT_HIT, EVENT_ORE, EVENT_OVER, EVENT_SCAN_DONE, EVENT_WIN,
 } from './world.js';
 import {
-  ACTION_CONFIRM, ACTION_MUTE, ACTION_PAUSE, ACTION_RESTART, ACTION_SCAN,
+  ACTION_CODEX, ACTION_CONFIRM, ACTION_MUTE, ACTION_PAUSE, ACTION_RESTART, ACTION_SCAN,
   createInput,
 } from './input.js';
 import { createRenderer } from './render.js';
@@ -80,6 +80,7 @@ if (shot) {
     const scanKey = input.wasPressed(ACTION_SCAN);
     const pauseKey = input.wasPressed(ACTION_PAUSE);
     const restartKey = input.wasPressed(ACTION_RESTART);
+    const codexKey = input.wasPressed(ACTION_CODEX);
     if (input.wasPressed(ACTION_MUTE)) state.muted = !state.muted;
 
     // Clicks: on the title / end screens they start the game; in play, a click
@@ -90,9 +91,16 @@ if (shot) {
 
     if (state.screen === SCREEN_TITLE) {
       if (confirm) state.screen = SCREEN_PLAY;
+    } else if (state.screen === SCREEN_CODEX) {
+      // The codex is a reference screen over a frozen flight: any of L,
+      // Esc/P or Enter drops back to flying; the world does not advance.
+      if (codexKey || pauseKey || confirm) state.screen = SCREEN_PLAY;
+      if (restartKey) restart();
     } else if (state.screen === SCREEN_PLAY) {
       if (pauseKey) {
         state.screen = SCREEN_PAUSED;
+      } else if (codexKey) {
+        state.screen = SCREEN_CODEX;
       } else {
         let firstStep = true;
         while (acc >= STEP) {

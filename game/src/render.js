@@ -4,7 +4,7 @@
 // figure, the discovery log) are on screen in every play frame.
 
 import { FUEL_MAX, HULL_MAX, SUN, VIEW_H, VIEW_W, WORLD_H, WORLD_W } from './config.js';
-import { SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE, SCREEN_WIN, nearestScannable } from './world.js';
+import { SCREEN_CODEX, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE, SCREEN_WIN, nearestScannable } from './world.js';
 
 const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
 
@@ -13,10 +13,10 @@ export function createRenderer(canvas) {
 
   function camera(state) {
     if (state.screen === SCREEN_TITLE) {
-      // Frame the title over the map's north-west: Ember top-left, the sun
-      // bottom-right of the panel, the ship below it — a planet and a ship
-      // visible around the panel at a glance.
-      return { x: 260, y: 240 };
+      // Frame the title with a planet close-up on the open left: Ember sits
+      // left of the (right-shifted) panel and the ship below it, so the first
+      // frame itself proves this is a space exploration game.
+      return { x: 320, y: 100 };
     }
     const ship = state.ship;
     return {
@@ -108,10 +108,13 @@ export function createRenderer(canvas) {
     ctx.fillText(text, x, y);
   }
 
-  function drawPlanet(state, cam, p) {
-    const sx = p.x - cam.x;
-    const sy = p.y - cam.y;
-    if (sx < -p.r - 140 || sx > VIEW_W + p.r + 140 || sy < -p.r - 140 || sy > VIEW_H + p.r + 140) return;
+  // Planet art alone (glow + body + surface marks), drawable at any scale:
+  // the map draws it at 1x, the codex detail panel at ~1.7x.
+  function drawPlanetArt(sx, sy, p, scale = 1) {
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.scale(scale, scale);
+    ctx.translate(-sx, -sy);
     const glow = ctx.createRadialGradient(sx, sy, p.r * 0.7, sx, sy, p.r + 46);
     glow.addColorStop(0, p.glow);
     glow.addColorStop(1, 'rgba(0,0,0,0)');
@@ -158,6 +161,14 @@ export function createRenderer(canvas) {
       ctx.beginPath(); ctx.arc(sx + 22, sy - 12, 12, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
+    ctx.restore();
+  }
+
+  function drawPlanet(state, cam, p) {
+    const sx = p.x - cam.x;
+    const sy = p.y - cam.y;
+    if (sx < -p.r - 140 || sx > VIEW_W + p.r + 140 || sy < -p.r - 140 || sy > VIEW_H + p.r + 140) return;
+    drawPlanetArt(sx, sy, p);
 
     const inRange = nearestScannable(state) === p;
     const selected = state.selectedId === p.id;
@@ -197,9 +208,19 @@ export function createRenderer(canvas) {
     const ship = state.ship;
     const sx = ship.x - cam.x;
     const sy = ship.y - cam.y;
+    // Soft engine glow so the ship reads at a glance, even on a busy frame.
+    const glow = ctx.createRadialGradient(sx, sy, 0, sx, sy, 52);
+    glow.addColorStop(0, 'rgba(55,200,255,0.30)');
+    glow.addColorStop(1, 'rgba(55,200,255,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(sx, sy, 52, 0, Math.PI * 2);
+    ctx.fill();
     ctx.save();
     ctx.translate(sx, sy);
     ctx.rotate(ship.angle);
+    // Drawn 1.5x: the old sprite was small and dark next to the planets.
+    ctx.scale(1.5, 1.5);
     if (ship.thrusting) {
       const flick = 18 + Math.sin(state.time * 40) * 6;
       ctx.fillStyle = '#ff9a2f';
@@ -377,17 +398,21 @@ export function createRenderer(canvas) {
     ctx.fillText('BEST DATA ' + Math.max(state.bestData, state.data), VIEW_W - 24, 32);
     ctx.textAlign = 'left';
 
-    // Objective strip under the HUD.
+    // Objective strip under the HUD. While a scan runs it turns green and
+    // says so outright — a scan frame must not read as "another flight shot".
     const target = nearestScannable(state);
-    const objective = state.charted >= 5
-      ? 'All systems charted — mission complete!'
-      : target
-        ? `IN RANGE: press E to scan ${target.name}  ·  ${state.charted}/5 charted`
-        : `Fly to a named world — WASD thrust · click a planet to target it · E scans · ${state.charted}/5 charted`;
-    ctx.fillStyle = 'rgba(2,6,16,0.72)';
+    const scanning = state.scan ? state.planets.find((p) => p.id === state.scan.planetId) : null;
+    const objective = scanning
+      ? `◉ SCAN MODE — scanning ${scanning.name} · ${Math.round(state.scan.progress * 100)}% · hold position in the ring`
+      : state.charted >= 5
+        ? 'All systems charted — mission complete!'
+        : target
+          ? `IN RANGE: press E to scan ${target.name}  ·  ${state.charted}/5 charted`
+          : `Fly to a named world — WASD thrust · click a planet to target it · E scans · ${state.charted}/5 charted`;
+    ctx.fillStyle = scanning ? 'rgba(16,90,48,0.92)' : 'rgba(2,6,16,0.72)';
     ctx.fillRect(0, 66, VIEW_W, 34);
-    ctx.font = `700 19px ${FONT}`;
-    ctx.fillStyle = target ? '#7dffb0' : '#e8f0ff';
+    ctx.font = `800 19px ${FONT}`;
+    ctx.fillStyle = scanning ? '#a9ffcb' : target ? '#7dffb0' : '#e8f0ff';
     ctx.textAlign = 'center';
     ctx.fillText(objective, VIEW_W / 2, 84);
     ctx.textAlign = 'left';
@@ -495,18 +520,172 @@ export function createRenderer(canvas) {
     ctx.stroke();
   }
 
+  // Scan result readout: the payoff box, bottom-right while a scan runs —
+  // what was found, not just a percentage.
+  function drawScanReadout(state) {
+    const p = state.planets.find((q) => q.id === state.scan.planetId);
+    if (!p) return;
+    const x = VIEW_W - 316;
+    const y = 540;
+    const w = 292;
+    const h = 140;
+    ctx.fillStyle = 'rgba(6,24,14,0.92)';
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = '#7dffb0';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x, y, w, h);
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#7dffb0';
+    ctx.font = `800 17px ${FONT}`;
+    ctx.fillText(`SCAN RESULT — ${p.name}`, x + 14, y + 24);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `600 16px ${FONT}`;
+    wrapText(p.survey, x + 14, y + 52, w - 28, 20);
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    ctx.fillRect(x + 14, y + 92, w - 28, 10);
+    ctx.fillStyle = '#7dffb0';
+    ctx.fillRect(x + 14, y + 92, (w - 28) * state.scan.progress, 10);
+    ctx.fillStyle = '#a9ffcb';
+    ctx.font = `700 15px ${FONT}`;
+    ctx.fillText(`${Math.round(state.scan.progress * 100)}% — +40 data on completion`, x + 14, y + 122);
+  }
+
+  // --- The ship's codex: a full dedicated discoveries screen ---
+  function drawCodex(state) {
+    ctx.fillStyle = 'rgba(2,4,12,0.85)';
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    const px = 40, py = 36, pw = 1200, ph = 648;
+    ctx.fillStyle = 'rgba(6,12,28,0.96)';
+    ctx.fillRect(px, py, pw, ph);
+    ctx.strokeStyle = '#7dffb0';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(px, py, pw, ph);
+
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#7dffb0';
+    ctx.font = `800 34px ${FONT}`;
+    ctx.fillText('✦ SHIP’S CODEX — DISCOVERIES', 64, 88);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#9fb6dd';
+    ctx.font = `700 16px ${FONT}`;
+    ctx.fillText('L / ESC — RETURN TO FLIGHT', 1216, 88);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#cfe3ff';
+    ctx.font = `600 18px ${FONT}`;
+    ctx.fillText(`${state.charted} of 5 systems charted  ·  ${state.data} data  ·  ${state.ore} ore  ·  fuel ${Math.ceil(state.fuel)}`, 64, 124);
+    ctx.strokeStyle = '#2a3a5f';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(64, 144);
+    ctx.lineTo(1216, 144);
+    ctx.stroke();
+
+    // Left: the discovered-entries list, one row per world.
+    const detail = state.planets.find((p) => p.id === state.selectedId && p.charted)
+      || state.planets.find((p) => p.charted)
+      || state.planets[0];
+    const listX = 64, listW = 480;
+    let rowY = 160;
+    for (const p of state.planets) {
+      const selected = p === detail;
+      ctx.fillStyle = selected ? 'rgba(125,255,176,0.10)' : 'rgba(255,255,255,0.04)';
+      ctx.fillRect(listX, rowY, listW, 96);
+      ctx.strokeStyle = selected ? '#7dffb0' : '#2a3a5f';
+      ctx.lineWidth = selected ? 2 : 1;
+      ctx.strokeRect(listX, rowY, listW, 96);
+      // Planet icon.
+      ctx.fillStyle = p.charted ? p.color : '#1a2438';
+      ctx.beginPath();
+      ctx.arc(listX + 40, rowY + 48, 26, 0, Math.PI * 2);
+      ctx.fill();
+      if (!p.charted) {
+        ctx.strokeStyle = '#5a6a8a';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = '#8a97ad';
+        ctx.font = `800 24px ${FONT}`;
+        ctx.textAlign = 'center';
+        ctx.fillText('?', listX + 40, rowY + 49);
+        ctx.textAlign = 'left';
+      }
+      ctx.fillStyle = p.charted ? '#ffffff' : '#8a97ad';
+      ctx.font = `800 22px ${FONT}`;
+      ctx.fillText(p.name, listX + 76, rowY + 26);
+      ctx.fillStyle = '#9fb6dd';
+      ctx.font = `600 15px ${FONT}`;
+      ctx.fillText(p.charted ? `${p.kind}  ·  ✓ CHARTED` : `${p.kind}  ·  NOT YET CHARTED`, listX + 76, rowY + 48);
+      ctx.fillStyle = p.charted ? '#cfe3ff' : '#8a97ad';
+      ctx.font = `600 15px ${FONT}`;
+      wrapText(p.charted ? p.find : 'Fly within scan range and press E to reveal it.', listX + 76, rowY + 69, listW - 90, 17);
+      rowY += 104;
+    }
+
+    // Right: the detail panel for the selected world — big planet art first.
+    const cx = 896;
+    if (detail.charted) {
+      drawPlanetArt(cx, 300, detail, 1.7);
+      ctx.strokeStyle = '#7dffb0';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([10, 8]);
+      ctx.beginPath();
+      ctx.arc(cx, 300, detail.r * 1.7 + 26, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else {
+      ctx.fillStyle = '#1a2438';
+      ctx.beginPath();
+      ctx.arc(cx, 300, 119, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#5a6a8a';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = '#8a97ad';
+      ctx.font = `800 72px ${FONT}`;
+      ctx.textAlign = 'center';
+      ctx.fillText('?', cx, 302);
+      ctx.textAlign = 'left';
+    }
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `800 40px ${FONT}`;
+    ctx.fillText(detail.name, cx, 462);
+    ctx.fillStyle = '#9fb6dd';
+    ctx.font = `600 20px ${FONT}`;
+    ctx.fillText(detail.kind, cx, 496);
+    ctx.fillStyle = '#e8f0ff';
+    ctx.font = `600 19px ${FONT}`;
+    wrapText(detail.blurb, cx, 528, 560, 24);
+    if (detail.charted) {
+      ctx.fillStyle = '#7dffb0';
+      ctx.font = `800 16px ${FONT}`;
+      ctx.fillText('DISCOVERY', cx, 566);
+      ctx.fillStyle = '#cfe3ff';
+      ctx.font = `600 17px ${FONT}`;
+      wrapText(detail.find, cx, 592, 560, 22);
+      ctx.fillStyle = '#ffd34d';
+      ctx.font = `700 17px ${FONT}`;
+      ctx.fillText(`SURVEY — ${detail.survey}`, cx, 640);
+    } else {
+      ctx.fillStyle = '#8a97ad';
+      ctx.font = `600 18px ${FONT}`;
+      ctx.fillText('No survey yet — this world is still a question mark.', cx, 580);
+    }
+    ctx.textAlign = 'left';
+  }
+
   function drawControlsHint() {
     ctx.font = `600 16px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = 'rgba(230,240,255,0.85)';
-    ctx.fillText('WASD / arrows — thrust   ·   E — scan   ·   click a planet — target it   ·   P — pause   ·   R — restart', VIEW_W / 2, VIEW_H - 18);
+    ctx.fillText('WASD / arrows — thrust   ·   E — scan   ·   L — codex   ·   click a planet — target it   ·   P — pause   ·   R — restart', VIEW_W / 2, VIEW_H - 18);
   }
 
-  function overlay(title, lines, accent, prompt, xShift = 0) {
-    ctx.fillStyle = 'rgba(2,4,12,0.66)';
+  function overlay(title, lines, accent, prompt, xShift = 0, dim = 0.66, w = 760) {
+    ctx.fillStyle = `rgba(2,4,12,${dim})`;
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-    const w = 760;
     const h = 430;
     const x = (VIEW_W - w) / 2 + xShift;
     const y = (VIEW_H - h) / 2;
@@ -543,20 +722,28 @@ export function createRenderer(canvas) {
     drawShip(state, cam);
 
     if (state.screen === SCREEN_TITLE) {
+      // Narrower, right-shifted panel (660 px, +170) so Ember and the ship
+      // stay visible on the left; lighter dim so the planet reads through.
       overlay('STARLIGHT DRIFT',
         [
           'Chart all five worlds of the Solara system.',
-          'Thrust with WASD, scan with E, click a planet to target it.',
+          'WASD thrust · E scans · click a planet to target it.',
           'Fuel is life: grab orange pods, dodge the rocks,',
-          'and write every discovery into the log.',
+          'and log every discovery in the codex (L).',
           'EMBER · TIDEWATER · VERDANT · FROSTFALL · HALLOWAY',
         ],
-        '#7dffb0', 'Press Enter or click to launch', 120);
+        '#7dffb0', 'Press Enter or click to launch', 170, 0.38, 660);
+      return;
+    }
+
+    if (state.screen === SCREEN_CODEX) {
+      drawCodex(state);
       return;
     }
 
     drawHud(state);
     drawLog(state);
+    if (state.scan) drawScanReadout(state);
     drawMinimap(state);
     drawControlsHint();
 

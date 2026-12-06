@@ -13,6 +13,7 @@ import { createRandom, pick, range } from './random.js';
 export const SCREEN_TITLE = 'title';
 export const SCREEN_PLAY = 'play';
 export const SCREEN_PAUSED = 'paused';
+export const SCREEN_CODEX = 'codex';
 export const SCREEN_WIN = 'win';
 export const SCREEN_OVER = 'over';
 

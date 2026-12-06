@@ -59,6 +59,11 @@ await page.keyboard.press('KeyP'); // pause
 await page.waitForTimeout(300);
 await page.keyboard.press('KeyP'); // resume
 await page.waitForTimeout(400);
+await page.keyboard.press('KeyL'); // open the codex
+await page.waitForTimeout(400);
+await page.screenshot({ path: '/tmp/starlight-codex-test.jpg', type: 'jpeg', quality: 80 });
+await page.keyboard.press('KeyL'); // close the codex, back to flight
+await page.waitForTimeout(300);
 await page.keyboard.press('KeyR'); // restart
 await page.waitForTimeout(400);
 await page.screenshot({ path: '/tmp/starlight-live-test.jpg', type: 'jpeg', quality: 80 });
