@@ -31,11 +31,13 @@ export const SCAN_RANGE = 190;
 export const SCAN_SECONDS = 1.6;
 export const SCAN_DATA_VALUE = 40;
 
-// Pickups.
+// Pickups. Counts raised in round 2 to densify the mid-field between
+// worlds (ore 12→16, fuel 8→10, asteroids 14→20); values, drain and
+// scan rules are otherwise unchanged.
 export const ORE_VALUE = 10;
-export const ORE_COUNT = 12;
-export const FUEL_POD_COUNT = 8;
-export const ASTEROID_COUNT = 14;
+export const ORE_COUNT = 16;
+export const FUEL_POD_COUNT = 10;
+export const ASTEROID_COUNT = 20;
 
 // The goal: chart every world on the map.
 export const GOAL_SYSTEMS = 5;

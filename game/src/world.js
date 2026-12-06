@@ -8,7 +8,7 @@ import {
   ORE_COUNT, ORE_VALUE, PLANETS, SCAN_DATA_VALUE, SCAN_RANGE, SCAN_SECONDS,
   SHIP_RADIUS, SUN, THRUST, DRAG, WORLD_H, WORLD_W,
 } from './config.js';
-import { createRandom, range } from './random.js';
+import { createRandom, pick, range } from './random.js';
 
 export const SCREEN_TITLE = 'title';
 export const SCREEN_PLAY = 'play';
@@ -24,22 +24,47 @@ export const EVENT_WIN = 'win';
 export const EVENT_OVER = 'over';
 
 export function createWorld(rng) {
+  // Dense starfield: ~900 stars across the map (~175 visible per frame),
+  // most small, ~1 in 10 bright, colours from cool white to warm gold with
+  // a few pale blue / pink / mint stars so the black never reads as empty.
+  const STAR_COLORS = ['#dfeaff', '#dfeaff', '#dfeaff', '#ffd9a0', '#bcd8ff', '#ffc4d6', '#c8ffe0'];
   const stars = [];
-  for (let i = 0; i < 340; i++) {
+  for (let i = 0; i < 900; i++) {
+    const bright = rng() < 0.1;
     stars.push({
       x: rng() * WORLD_W, y: rng() * WORLD_H,
-      r: range(rng, 0.6, 2.1), tw: range(rng, 0, Math.PI * 2),
-      warm: rng() < 0.22,
+      r: bright ? range(rng, 2.0, 3.2) : range(rng, 0.6, 1.8),
+      tw: range(rng, 0, Math.PI * 2),
+      color: pick(rng, STAR_COLORS),
     });
   }
+  // Dust motes: hundreds of faint specks between the stars, the finest
+  // texture layer — dim enough to never fight the HUD or the pickups.
+  const dust = [];
+  for (let i = 0; i < 420; i++) {
+    dust.push({
+      x: rng() * WORLD_W, y: rng() * WORLD_H,
+      r: range(rng, 0.5, 1.4), a: range(rng, 0.18, 0.45),
+      tw: range(rng, 0, Math.PI * 2),
+    });
+  }
+  // Nebula clouds: 18, larger and softer than before, six hues, still dim
+  // (max alpha 0.13) so planets, pickups and the HUD stay the brightest thing.
+  const NEBULA_COLORS = [
+    'rgba(90,60,180,0.13)', 'rgba(30,110,160,0.13)', 'rgba(180,70,110,0.11)',
+    'rgba(40,140,110,0.11)', 'rgba(140,60,200,0.12)', 'rgba(200,110,60,0.09)',
+  ];
   const nebulas = [];
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 18; i++) {
     nebulas.push({
       x: range(rng, 150, WORLD_W - 150), y: range(rng, 150, WORLD_H - 150),
-      r: range(rng, 180, 380),
-      color: ['rgba(90,60,180,0.10)', 'rgba(30,110,160,0.10)', 'rgba(180,70,110,0.08)', 'rgba(40,140,110,0.08)'][i % 4],
+      r: range(rng, 220, 520),
+      color: pick(rng, NEBULA_COLORS),
     });
   }
+  // One fixed wash on the map's west edge: the title camera frames this
+  // region left of the panel, and the seeded clouds never landed there.
+  nebulas.push({ x: 420, y: 700, r: 400, color: 'rgba(90,60,180,0.12)' });
   const ores = [];
   for (let i = 0; i < ORE_COUNT; i++) {
     ores.push(scatterPickup(rng, ores, 'ore'));
@@ -67,7 +92,7 @@ export function createWorld(rng) {
     data: 0,
     charted: 0,
     planets: PLANETS.map((p) => ({ ...p, charted: false })),
-    ores, fuelPods, asteroids, stars, nebulas,
+    ores, fuelPods, asteroids, stars, dust, nebulas,
     scan: null, // { planetId, progress } while a scan is running
     selectedId: null, // planet the player clicked as a target
     nav: null, // { x, y } marker where the player clicked empty space

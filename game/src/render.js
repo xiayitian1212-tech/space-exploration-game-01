@@ -40,13 +40,33 @@ export function createRenderer(canvas) {
       ctx.arc(sx, sy, n.r, 0, Math.PI * 2);
       ctx.fill();
     }
+    // Dust motes: the faintest layer, drawn under the stars.
+    for (const d of state.dust) {
+      const sx = d.x - cam.x;
+      const sy = d.y - cam.y;
+      if (sx < 0 || sx > VIEW_W || sy < 0 || sy > VIEW_H) continue;
+      const tw = 0.7 + 0.3 * Math.sin(state.time * 0.9 + d.tw);
+      ctx.globalAlpha = d.a * tw;
+      ctx.fillStyle = '#9fb6dd';
+      ctx.beginPath();
+      ctx.arc(sx, sy, d.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
     for (const s of state.stars) {
       const sx = s.x - cam.x;
       const sy = s.y - cam.y;
       if (sx < 0 || sx > VIEW_W || sy < 0 || sy > VIEW_H) continue;
       const tw = 0.55 + 0.45 * Math.sin(state.time * 1.6 + s.tw);
       ctx.globalAlpha = tw;
-      ctx.fillStyle = s.warm ? '#ffd9a0' : '#dfeaff';
+      ctx.fillStyle = s.color;
+      // Bright stars get a soft halo so they read as stars, not dust.
+      if (s.r >= 2.0) {
+        ctx.globalAlpha = tw * 0.25;
+        ctx.beginPath();
+        ctx.arc(sx, sy, s.r * 3.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = tw;
+      }
       ctx.beginPath();
       ctx.arc(sx, sy, s.r, 0, Math.PI * 2);
       ctx.fill();
